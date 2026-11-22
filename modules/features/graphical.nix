@@ -606,6 +606,8 @@
         pkgs.zathura
         pkgs.imv
         pkgs.pavucontrol
+        pkgs.pwvucontrol # PipeWire-native mixer: per-app volume and output
+        pkgs.wiremix # the same in a terminal (TUI)
         pkgs.wev # xev for Wayland — debug keypress/pointer events
         pkgs.xwayland-satellite # rootless Xwayland for niri (X11-only apps)
         pkgs.niri-sidebar # floating sidebar for niri (unstable-only; binds above)
