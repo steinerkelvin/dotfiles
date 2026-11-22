@@ -28,7 +28,7 @@ _: {
       services.greetd = {
         enable = true;
         settings.default_session = {
-          command = "${lib.getExe pkgs.tuigreet} --time --remember --remember-session --sessions /run/current-system/sw/share/wayland-sessions";
+          command = "${lib.getExe pkgs.tuigreet} --time --remember --remember-session --user-menu --sessions /run/current-system/sw/share/wayland-sessions";
           user = "greeter";
         };
       };
