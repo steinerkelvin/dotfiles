@@ -6,6 +6,10 @@
       pkgs = import inputs.nixpkgs {
         system = "x86_64-linux";
         config.allowUnfree = true;
+        # The remote module installs tmate, which nixpkgs marks insecure
+        # (unmaintained upstream, CVE-2018-19387). Version-pinned, so a tmate
+        # bump fails evaluation again and forces a re-look.
+        config.permittedInsecurePackages = [ "tmate-unstable-2022-08-07" ];
       };
       modules = [
         config.flake.homeModules.base-dev
