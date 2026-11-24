@@ -43,6 +43,7 @@
       config.flake.homeModules.ai-skills
       config.flake.homeModules.claude-hooks
       config.flake.homeModules.homeshick
+      config.flake.homeModules.android
       (_: {
         home = {
           username = "ci";
