@@ -46,6 +46,14 @@ age-plugin-yubikey
 # Identity file is generated under ~/.config/passage/identities/.
 ```
 
+On Linux, the "session" behind PIN policy `once` lasts only as long as `pcscd` keeps
+running. NixOS starts it with `-x` (`--auto-exit`), which quits after 60 s idle, and its
+exit drops the cached PIN, so calls more than a minute apart ask again. The 60 s is
+hard-coded in pcsc-lite. For a longer window, a host can override
+`systemd.services.pcscd.serviceConfig.ExecStart` without `-x`, set `KillSignal = "SIGALRM"`
+(the same clean exit auto-exit uses), and stop `pcscd` from a timer after the window
+it wants.
+
 ## One-time provisioning (offline backup)
 
 ```sh
