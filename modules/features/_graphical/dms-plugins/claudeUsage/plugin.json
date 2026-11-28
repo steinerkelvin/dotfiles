@@ -1,0 +1,13 @@
+{
+    "id": "claudeUsage",
+    "name": "Claude Usage",
+    "description": "Claude subscription usage (5-hour and weekly limits) from k-ai-auth",
+    "version": "0.1.0",
+    "author": "kelvin",
+    "type": "widget",
+    "capabilities": ["dankbar-widget"],
+    "component": "./ClaudeUsageWidget.qml",
+    "icon": "speed",
+    "requires": ["k-ai-auth"],
+    "permissions": ["settings_read"]
+}

@@ -72,6 +72,13 @@
           enableSpawn = true;
           includes.enable = false;
         };
+
+        # Bar widget for Claude's 5-hour and weekly limits; polls
+        # `k-ai-auth claude usage --json` (homeModules.k-ai-auth). Only the
+        # plugin files are declarative: placing it on the bar and the enabled
+        # flag stay in DMS's own mutable settings.json / plugin_settings.json,
+        # set once from the DMS settings UI.
+        plugins.claudeUsage.src = ./_graphical/dms-plugins/claudeUsage;
       };
 
       # Vicinae owns the primary launcher shortcut; DMS spotlight remains
