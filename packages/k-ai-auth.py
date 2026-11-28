@@ -11,9 +11,16 @@ under ``${XDG_DATA_HOME:-~/.local/share}/k-ai-auth`` with private permissions.
 Typical setup and use::
 
     k-ai-auth claude save personal
-    # Log in to the other account once, close Claude Code, then:
+    # Release personal from this directory, then log in to the other account:
+    k-ai-auth claude detach
+    # claude, /login, quit, then:
     k-ai-auth claude save work
     k-ai-auth claude use personal
+
+``detach`` saves the active profile's latest tokens, logs the directory out and
+marks the profile free, so the next ``/login`` there starts clean and ``save``
+needs no flag. It refuses a login that no profile tracks (``save NAME`` it
+first) unless given ``--discard``.
 
 The Claude provider patches only account identity fields. In particular, it
 preserves ``mcpOAuth`` entries in ``.credentials.json`` and all project history.
@@ -37,8 +44,8 @@ refreshed when its access token has expired and written back to the profile.
 
 One saved login is never active in two directories: refresh tokens are single-use,
 so the copies would log each other out. To use an account in two directories, log
-in separately in each and save the second login under its own name
-(``save personal-2 --new-login``); ``usage`` groups profiles of one account.
+in separately in each and save the second login under its own name (``detach``,
+``/login``, ``save personal-2``); ``usage`` groups profiles of one account.
 """
 
 from __future__ import annotations
@@ -147,9 +154,12 @@ def atomic_write_json(path: Path, value: JsonObject) -> None:
     atomic_write_text(path, json.dumps(value, indent=2, sort_keys=True) + "\n")
 
 
-def patch_json(path: Path, updates: JsonObject, removals: tuple[str, ...] = ()) -> None:
+def patch_json(
+    path: Path, updates: JsonObject, removals: tuple[str, ...] = (), *, create: bool = False
+) -> None:
     """Patch named top-level fields while preserving every other field."""
-    value = read_json(path)
+    missing = create and not path.exists() and not path.is_symlink()
+    value = {} if missing else read_json(path)
     value.update(updates)
     for key in removals:
         value.pop(key, None)
@@ -388,8 +398,8 @@ def refuse_active_elsewhere(store: ProfileStore, name: str) -> None:
         base = re.sub(r"-\d+\Z", "", name)
         suggestion = next(f"{base}-{n}" for n in range(2, 1000) if f"{base}-{n}" not in taken)
         hint = (
-            f"to use this account here too, log in again in this directory and save that "
-            f"login under a new name: `k-ai-auth {provider.name} save {suggestion}`"
+            f"to use this account here too, run `k-ai-auth {provider.name} detach`, log in "
+            f"again in this directory, then `k-ai-auth {provider.name} save {suggestion}`"
         )
     raise AiAuthError(
         f"profile {name} is already active in {', '.join(map(display_path, others))}; two "
@@ -427,7 +437,13 @@ def recover_root(store: ProfileStore) -> None:
         provider.write_tokens(store.load(repair))
         store.set_entry("repair", root, None)
     pending = state["pending"].get(root)
-    if pending:
+    if pending and not provider.has_login():
+        # A switch out of a logged-out directory stopped before the tokens landed:
+        # no login is held here, so finish logging out and release both names.
+        provider.clear()
+        store.set_active(None)
+        store.set_entry("pending", root, None)
+    elif pending:
         live = provider.capture()
         token = provider.refresh_token(live)
         saved = {}
@@ -464,6 +480,14 @@ class Provider(Protocol):
     def validate_snapshot(self, snapshot: JsonObject) -> None: ...
 
     def apply(self, snapshot: JsonObject) -> None: ...
+
+    def has_login(self) -> bool:
+        """Whether this root holds live login tokens (shared state aside)."""
+        ...
+
+    def clear(self) -> None:
+        """Log this root out: remove the account login, keep shared state. Idempotent."""
+        ...
 
     def write_tokens(self, snapshot: JsonObject) -> None:
         """Store refreshed tokens in this root's live credentials, touching nothing else."""
@@ -605,10 +629,34 @@ class ClaudeProvider:
                 "oauthAccount": snapshot["account"],
             },
             removals=("orgModelDefaultCache", "penguinModeOrgEnabled"),
+            create=True,
         )
         # Patch this file last and only touch claudeAiOauth. mcpOAuth belongs to
         # the shared config directory, not to the Anthropic account.
-        patch_json(self.credentials_path, {"claudeAiOauth": snapshot["oauth"]})
+        patch_json(self.credentials_path, {"claudeAiOauth": snapshot["oauth"]}, create=True)
+
+    def has_login(self) -> bool:
+        path = self.credentials_path
+        if not path.exists() and not path.is_symlink():
+            return False
+        return isinstance(read_json(path).get("claudeAiOauth"), dict)
+
+    def clear(self) -> None:
+        # Tokens first: once they are gone a retry sees no login and only
+        # finishes the metadata, never capturing tokens without their account.
+        if self.credentials_path.exists() or self.credentials_path.is_symlink():
+            patch_json(self.credentials_path, {}, removals=("claudeAiOauth",))
+        if self.config_path.exists() or self.config_path.is_symlink():
+            patch_json(
+                self.config_path,
+                {},
+                removals=(
+                    "oauthAccount",
+                    "userID",
+                    "orgModelDefaultCache",
+                    "penguinModeOrgEnabled",
+                ),
+            )
 
     def write_tokens(self, snapshot: JsonObject) -> None:
         self.validate_snapshot(snapshot)
@@ -747,6 +795,15 @@ class CodexProvider:
     def apply(self, snapshot: JsonObject) -> None:
         self.validate_snapshot(snapshot)
         atomic_write_json(self.auth_path, snapshot)
+
+    def has_login(self) -> bool:
+        return self.auth_path.exists() or self.auth_path.is_symlink()
+
+    def clear(self) -> None:
+        # auth.json holds only the login; Codex asks to log in when it is absent.
+        with contextlib.suppress(FileNotFoundError):
+            self.auth_path.unlink()
+        fsync_dir(self.root)
 
     def write_tokens(self, snapshot: JsonObject) -> None:
         self.validate_snapshot(snapshot)
@@ -1004,8 +1061,9 @@ def save_profile(provider: Provider, name: str, *, new_login: bool = False) -> N
             if current_account == provider.account_key(snapshot):
                 raise AiAuthError(
                     f"this directory holds {current}, same account; saving it as {name} would "
-                    "give one login two names. If you ran /login here for an independent "
-                    f"login, rerun with --new-login; to refresh {current}, save it as {current}"
+                    f"give one login two names. To refresh {current}, save it as {current}. "
+                    "If you ran /login here for an independent login, rerun with --new-login; "
+                    f"next time, run `k-ai-auth {provider.name} detach` before /login"
                 )
         # Reserve both names here first so a crash between writes never leaves
         # the new profile looking free to another directory.
@@ -1027,14 +1085,16 @@ def use_profile(provider: Provider, name: str) -> None:
         # Validate the target before updating the outgoing profile.
         target = store.load(name)
         provider.validate_snapshot(target)
-        before = provider.capture()
+        # None: logged out (detached), so nothing to save and rollback logs out again.
+        before = provider.capture() if provider.has_login() else None
         active = store.active()
         if active is not None:
             # A dangling marker is treated as corruption rather than silently
             # discarding the live identity.
             store.load(active)
-            store.save(active, before)
-        if active == name:
+            if before is not None:
+                store.save(active, before)
+        if active == name and before is not None:
             store.set_active(name)
             print(f"{provider.name} profile {name} was already active; refreshed its snapshot")
             return
@@ -1046,7 +1106,10 @@ def use_profile(provider: Provider, name: str) -> None:
             store.set_active(name)
         except BaseException as error:
             try:
-                provider.apply(before)
+                if before is None:
+                    provider.clear()
+                else:
+                    provider.apply(before)
             except BaseException as rollback_error:
                 raise AiAuthError(
                     "switch failed and rollback also failed; inspect the live credential "
@@ -1055,7 +1118,48 @@ def use_profile(provider: Provider, name: str) -> None:
             store.set_entry("pending", store.root_key, None)
             raise
         store.set_entry("pending", store.root_key, None)
-    print(f"switched {provider.name} from {active or '(untracked)'} to {name}")
+    origin = active or ("(untracked)" if before is not None else "(logged out)")
+    print(f"switched {provider.name} from {origin} to {name}")
+
+
+def detach_profile(provider: Provider, *, discard: bool = False) -> None:
+    """Release the profile active here and log this directory out.
+
+    The live login is removed, not just the marker: a directory that kept the
+    tokens while its profile looked free would share one token chain with the
+    next directory to `use` it. The marker is cleared last, so a crash leaves
+    the profile still held here (safe); rerunning finishes the job.
+    """
+    refuse_running_process(provider)
+    store = ProfileStore(provider)
+    with store.locked():
+        # Re-check: a CLI may have started while we waited for the lock.
+        refuse_running_process(provider)
+        recover_root(store)
+        active = store.active()
+        logged_in = provider.has_login()
+        where = display_path(store.root_key)
+        if active is None and not logged_in:
+            # Finish metadata a crashed --discard may have left; a no-op otherwise.
+            provider.clear()
+            print(f"nothing to detach: no {provider.name} profile or login in {where}")
+            return
+        if active is None and not discard:
+            raise AiAuthError(
+                f"the login in {where} is not saved as a profile; detaching would discard it. "
+                f"Save it first (`k-ai-auth {provider.name} save NAME`) or rerun with --discard"
+            )
+        if active is not None and logged_in:
+            # Keep tokens the CLI rotated since the last save, as `use` does.
+            store.load(active)
+            store.save(active, provider.capture())
+        provider.clear()
+        store.set_active(None)
+    released = f"profile {active}" if active else "an untracked login (discarded)"
+    print(
+        f"detached {provider.name} {released} from {where}; log in again or run "
+        f"`k-ai-auth {provider.name} use NAME`"
+    )
 
 
 def list_profiles(provider: Provider) -> None:
@@ -1075,8 +1179,17 @@ def list_profiles(provider: Provider) -> None:
 def status(provider: Provider) -> None:
     store = ProfileStore(provider)
     active = store.active()
-    live = provider.capture()
     print(f"root: {store.root_key}")
+    if not provider.has_login():
+        print(f"active: {active or '(none)'}")
+        print("live: (logged out)")
+        if active is None:
+            print(f"profile: none; log in and save NAME, or `k-ai-auth {provider.name} use NAME`")
+        else:
+            # A detach interrupted after logging out and before releasing the marker.
+            print(f"profile: still held here; rerun `k-ai-auth {provider.name} detach`")
+        return
+    live = provider.capture()
     print(f"active: {active or '(untracked)'}")
     print(f"live: {provider.whoami() or '(email unavailable)'}")
     if active is None:
@@ -1431,8 +1544,17 @@ def build_parser() -> argparse.ArgumentParser:
                     "--new-login",
                     action="store_true",
                     help="the live login is a fresh /login, independent of the profile "
-                    "this directory held",
+                    "this directory held (or run detach before /login)",
                 )
+        detach_parser = commands.add_parser(
+            "detach",
+            help="save the active profile, log this directory out and mark the profile free",
+        )
+        detach_parser.add_argument(
+            "--discard",
+            action="store_true",
+            help="also log out a login that is not saved as any profile, losing it",
+        )
         commands.add_parser("list")
         commands.add_parser("status")
         add_usage_arguments(commands.add_parser("usage"))
@@ -1450,6 +1572,8 @@ def main() -> int:
         save_profile(provider, args.name, new_login=args.new_login)
     elif args.command == "use":
         use_profile(provider, args.name)
+    elif args.command == "detach":
+        detach_profile(provider, discard=args.discard)
     elif args.command == "list":
         list_profiles(provider)
     elif args.command == "status":
