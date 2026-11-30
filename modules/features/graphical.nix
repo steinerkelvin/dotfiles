@@ -81,6 +81,14 @@
         plugins.claudeUsage.src = ./_graphical/dms-plugins/claudeUsage;
       };
 
+      # Quickshell caches compiled QML keyed on file path + mtime. Plugin files
+      # come from the store (mtime 1970) behind a stable symlink path, so an
+      # edited plugin keeps loading its old compiled copy. Drop the cache on
+      # each activation; the shell recompiles on its next (re)start.
+      home.activation.clearQuickshellQmlCache = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+        run rm -rf "${config.xdg.cacheHome}/quickshell/qmlcache"
+      '';
+
       # Vicinae owns the primary launcher shortcut; DMS spotlight remains
       # available on Mod+D. Keep its server warm so `vicinae toggle` is instant.
       programs.vicinae = {

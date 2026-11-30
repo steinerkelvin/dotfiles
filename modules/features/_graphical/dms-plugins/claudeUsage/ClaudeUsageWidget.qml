@@ -4,8 +4,10 @@ import qs.Common
 import qs.Widgets
 import qs.Modules.Plugins
 
-// Polls `k-ai-auth claude usage --json` and shows the live account's
-// 5-hour and weekly limits. Left click: details popout. Right click: refresh.
+// Polls `k-ai-auth claude usage --json` and shows the chosen accounts'
+// 5-hour and weekly limits, each labelled with its account name.
+// Left click: details popout, where clicking an account toggles it on the bar.
+// Right click: refresh.
 PluginComponent {
     id: root
 
@@ -17,17 +19,77 @@ PluginComponent {
     property string lastError: ""
     property date lastUpdate: new Date(0)
 
+    // Account names picked in the popout, saved in DMS's plugin_settings.json.
+    // Empty means "follow the active account".
+    readonly property var shownNames: (pluginData && pluginData.shownAccounts) || []
     readonly property var current: accounts.find(a => a.active) || accounts[0] || null
-    readonly property var session: current ? current.windows.find(w => w.kind === "session") || null : null
-    readonly property var weekly: {
-        if (!current)
-            return null;
-        const weeks = current.windows.filter(w => w.kind !== "session");
-        return weeks.length ? weeks.reduce((a, b) => b.percent > a.percent ? b : a) : null;
+    readonly property var shown: {
+        const picked = accounts.filter(a => shownNames.indexOf(a.name) !== -1);
+        return picked.length ? picked : (current ? [current] : []);
     }
-    readonly property real peak: current ? Math.max(0, ...current.windows.map(w => w.percent)) : 0
+    readonly property real peak: Math.max(0, ...shown.map(a => peakOf(a)))
     readonly property real barTextSize: Theme.barTextSize(barThickness, barConfig?.fontScale, barConfig?.maximizeWidgetText)
-    readonly property bool failed: !current || !!current.error
+    readonly property bool failed: !shown.length || shown.every(a => !!a.error)
+
+    // k-ai-auth joins profiles that share one login as "personal, personal-2";
+    // show their common prefix ("personal") when they have one.
+    function displayName(name) {
+        const names = name.split(", ");
+        if (names.length < 2)
+            return name;
+        let prefix = names[0];
+        for (const n of names)
+            while (!n.startsWith(prefix))
+                prefix = prefix.slice(0, -1);
+        prefix = prefix.replace(/[-_ .]+$/, "");
+        return prefix || name;
+    }
+
+    function sessionOf(a) {
+        return a.windows.find(w => w.kind === "session") || null;
+    }
+
+    function weeklyOf(a) {
+        const weeks = a.windows.filter(w => w.kind !== "session");
+        return weeks.length ? weeks.reduce((x, y) => y.percent > x.percent ? y : x) : null;
+    }
+
+    function peakOf(a) {
+        return Math.max(0, ...a.windows.map(w => w.percent));
+    }
+
+    function pctHtml(p) {
+        return "<font color='" + percentColor(p) + "'>" + Math.round(p) + "%</font>";
+    }
+
+    function pillText(a) {
+        if (a.error)
+            return displayName(a.name) + " <font color='" + Theme.error + "'>!</font>";
+        const parts = [];
+        const s = sessionOf(a);
+        const w = weeklyOf(a);
+        if (s)
+            parts.push("5h " + pctHtml(s.percent));
+        if (w)
+            parts.push("wk " + pctHtml(w.percent));
+        return displayName(a.name) + " " + (parts.join(" · ") || "–");
+    }
+
+    function toggleShown(name) {
+        // Start from what the bar shows now, so the first click adds to the
+        // active account instead of replacing it.
+        let names = shownNames.length ? shownNames.slice() : shown.map(a => a.name);
+        const i = names.indexOf(name);
+        if (i === -1)
+            names.push(name);
+        else
+            names.splice(i, 1);
+        pluginService.savePluginData(pluginId, "shownAccounts", names);
+    }
+
+    function followActive() {
+        pluginService.savePluginData(pluginId, "shownAccounts", []);
+    }
 
     function percentColor(p) {
         if (p >= 80)
@@ -142,14 +204,7 @@ PluginComponent {
                 color: Theme.surfaceText
                 visible: !root.failed
                 textFormat: Text.StyledText
-                text: {
-                    const parts = [];
-                    if (root.session)
-                        parts.push("5h <font color='" + root.percentColor(root.session.percent) + "'>" + Math.round(root.session.percent) + "%</font>");
-                    if (root.weekly)
-                        parts.push("wk <font color='" + root.percentColor(root.weekly.percent) + "'>" + Math.round(root.weekly.percent) + "%</font>");
-                    return parts.join(" · ") || "–";
-                }
+                text: root.shown.map(a => root.pillText(a)).join("  |  ")
             }
 
             StyledText {
@@ -177,7 +232,21 @@ PluginComponent {
                 anchors.horizontalCenter: parent.horizontalCenter
                 font.pixelSize: root.barTextSize
                 color: root.percentColor(root.peak)
-                text: root.failed ? "!" : Math.round(root.peak) + "%"
+                visible: root.failed
+                text: "!"
+            }
+
+            Repeater {
+                model: root.failed ? [] : root.shown
+
+                StyledText {
+                    required property var modelData
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    font.pixelSize: root.barTextSize
+                    readonly property string tag: root.displayName(modelData.name).charAt(0) + root.displayName(modelData.name).replace(/[^0-9]/g, "")
+                    color: modelData.error ? Theme.error : root.percentColor(root.peakOf(modelData))
+                    text: tag + " " + (modelData.error ? "!" : Math.round(root.peakOf(modelData)))
+                }
             }
         }
     }
@@ -191,6 +260,37 @@ PluginComponent {
                 width: parent.width
                 spacing: Theme.spacingL
 
+                Item {
+                    width: parent.width
+                    height: followRow.implicitHeight
+
+                    Row {
+                        id: followRow
+                        spacing: Theme.spacingS
+
+                        DankIcon {
+                            name: root.shownNames.length ? "radio_button_unchecked" : "radio_button_checked"
+                            filled: !root.shownNames.length
+                            size: Theme.iconSizeSmall
+                            color: root.shownNames.length ? Theme.surfaceVariantText : Theme.primary
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+
+                        StyledText {
+                            text: "Follow the active account"
+                            font.pixelSize: Theme.fontSizeSmall
+                            color: Theme.surfaceText
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.followActive()
+                    }
+                }
+
                 Repeater {
                     model: root.accounts
 
@@ -199,11 +299,38 @@ PluginComponent {
                         width: parent.width
                         spacing: Theme.spacingXS
 
-                        StyledText {
-                            text: modelData.name + (modelData.active ? "  (active)" : "")
-                            font.pixelSize: Theme.fontSizeMedium
-                            font.weight: Font.Medium
-                            color: modelData.active ? Theme.primary : Theme.surfaceText
+                        Item {
+                            id: header
+                            readonly property bool onBar: root.shown.some(a => a.name === modelData.name)
+                            width: parent.width
+                            height: headerRow.implicitHeight
+
+                            Row {
+                                id: headerRow
+                                spacing: Theme.spacingS
+
+                                DankIcon {
+                                    name: header.onBar ? "check_box" : "check_box_outline_blank"
+                                    filled: header.onBar
+                                    size: Theme.iconSizeSmall
+                                    color: header.onBar ? Theme.primary : Theme.surfaceVariantText
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+
+                                StyledText {
+                                    text: root.displayName(modelData.name) + (modelData.active ? "  (active)" : "")
+                                    font.pixelSize: Theme.fontSizeMedium
+                                    font.weight: Font.Medium
+                                    color: modelData.active ? Theme.primary : Theme.surfaceText
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.toggleShown(modelData.name)
+                            }
                         }
 
                         StyledText {
@@ -258,5 +385,5 @@ PluginComponent {
     }
 
     popoutWidth: 360
-    popoutHeight: 320
+    popoutHeight: 420
 }
