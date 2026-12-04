@@ -327,6 +327,17 @@
               action = spawn "dms" "ipc" "processlist" "toggle";
               hotkey-overlay.title = "Toggle Process List";
             };
+            # Discord voice. Equibop forwards these flags to its running
+            # instance (single-instance lock), so they work globally on Wayland
+            # where Discord's own global keybinds can't.
+            "Mod+Shift+M" = {
+              action = spawn "equibop" "--toggle-mic";
+              hotkey-overlay.title = "Discord: Toggle Mute";
+            };
+            "Mod+Ctrl+M" = {
+              action = spawn "equibop" "--toggle-deafen";
+              hotkey-overlay.title = "Discord: Toggle Deafen";
+            };
             "XF86AudioRaiseVolume" = {
               allow-when-locked = true;
               action = spawn "dms" "ipc" "audio" "increment" "3";
