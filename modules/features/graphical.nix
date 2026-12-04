@@ -101,6 +101,13 @@
       # below; the logo key is left to apps). niri is columnar, hence the
       # column/window split on the movement binds.
       programs.niri.settings = {
+        # The NVIDIA driver (580.142+, still 595.112) can NULL-deref inside
+        # nv_drm_framebuffer_create when asked to addfb2 a buffer it has no
+        # memory record for. niri only addfb2's client buffers for direct
+        # scanout, so compositing everything closes that path. Costs one extra
+        # full-screen blit per frame for fullscreen video/games.
+        debug.disable-direct-scanout = [ ];
+
         # Extra kdl merged in alongside the settings below. Note the
         # precedence: niri-flake emits these `include` lines at the TOP of the
         # generated config and niri is later-wins, so anything defined further
