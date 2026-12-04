@@ -609,12 +609,29 @@
       xdg.configFile."gtk-3.0/settings.ini".text = ''
         [Settings]
         gtk-icon-theme-name=Papirus
+        gtk-theme-name=adw-gtk3
+      '';
+
+      # App colors. On every theme change DMS writes its palette to
+      # dank-colors.css in both GTK config folders, but GTK only loads gtk.css,
+      # so these import it. The palette uses libadwaita's color names. GTK4 apps
+      # know those natively; GTK3 apps need the adw-gtk3 theme, which uses the
+      # same names. theme-toggle switches it to adw-gtk3-dark in dark mode.
+      # DMS's own "Apply GTK Colors" button does this by patching a copy of the
+      # theme in ~/.local/share; don't use it alongside this.
+      dconf.settings."org/gnome/desktop/interface".gtk-theme = lib.mkDefault "adw-gtk3";
+      xdg.configFile."gtk-3.0/gtk.css".text = ''
+        @import url("dank-colors.css");
+      '';
+      xdg.configFile."gtk-4.0/gtk.css".text = ''
+        @import url("dank-colors.css");
       '';
 
       # Graphical apps. Terminal + screenshot tools live at the system level
       # (nixosModules.desktop); these are the user-facing GUI set.
       home.packages = [
         pkgs.papirus-icon-theme
+        pkgs.adw-gtk3
         (pkgs.writeShellApplication {
           name = "term-popup";
           text = builtins.replaceStrings
@@ -729,9 +746,13 @@
           dms ipc theme toggle >/dev/null || true
           mode=$(dms ipc theme getMode 2>/dev/null || echo "")
           case "$mode" in
-            light) ${pkgs.dconf}/bin/dconf write /org/gnome/desktop/interface/color-scheme "'prefer-light'" ;;
-            dark)  ${pkgs.dconf}/bin/dconf write /org/gnome/desktop/interface/color-scheme "'prefer-dark'"  ;;
+            light) scheme=prefer-light gtk=adw-gtk3 ;;
+            dark)  scheme=prefer-dark  gtk=adw-gtk3-dark ;;
+            *) exit 0 ;;
           esac
+          ${pkgs.dconf}/bin/dconf write /org/gnome/desktop/interface/color-scheme "'$scheme'"
+          # GTK3 has no light/dark switch of its own; the theme name carries it.
+          ${pkgs.dconf}/bin/dconf write /org/gnome/desktop/interface/gtk-theme "'$gtk'"
         '')
       ];
     };
