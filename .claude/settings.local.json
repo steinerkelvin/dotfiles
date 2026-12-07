@@ -27,8 +27,6 @@
   },
   "enabledMcpjsonServers": [
     "exa",
-    "qmd",
-    "kaether",
-    "kaether-channel"
+    "qmd"
   ]
 }

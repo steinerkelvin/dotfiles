@@ -53,17 +53,17 @@ Examples
 ::
 
     # From a host-side docker wrapper before it exec's into the container:
-    k-shell-helper publish-handle docker:kaether-sandbox
+    k-shell-helper publish-handle docker:my-sandbox
 
     # Equivalent manual form:
-    k-shell-helper publish "k-shell-helper enter docker:kaether-sandbox"
+    k-shell-helper publish "k-shell-helper enter docker:my-sandbox"
 
     # Invoked later by kitty's kitten when user hits cmd+t:
-    k-shell-helper enter docker:kaether-sandbox
+    k-shell-helper enter docker:my-sandbox
 
     # Wrap an invocation end-to-end (publishes, then execs):
-    k-shell-helper wrap docker:kaether-sandbox -- \\
-        docker run --rm -it --name kaether-sandbox kaether-sandbox:latest
+    k-shell-helper wrap docker:my-sandbox -- \\
+        docker run --rm -it --name my-sandbox my-sandbox:latest
 """
 
 from __future__ import annotations
