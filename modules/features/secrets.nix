@@ -4,7 +4,7 @@ _: {
       pkgs.gnupg
       pkgs.age
       pkgs.libsecret
-    ] ++ lib.optionals pkgs.stdenv.isDarwin [
+    ] ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
       # Pinentry for gpg-agent prompts (signed commits, GPG decrypts).
       pkgs.pinentry_mac
     ];
@@ -13,7 +13,7 @@ _: {
     # don't currently use GPG; revisit when they do.
     #
     # Cache TTL is generous so signed commits don't prompt every time.
-    services.gpg-agent = lib.mkIf pkgs.stdenv.isDarwin {
+    services.gpg-agent = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
       enable = true;
       pinentry.package = pkgs.pinentry_mac;
       defaultCacheTtl = 28800;

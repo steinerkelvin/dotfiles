@@ -17,7 +17,7 @@
 # Darwin-only: SE is Apple silicon hardware. Module is a no-op on Linux.
 _: {
   flake.homeModules.age-plugin-se = { pkgs, lib, ... }: {
-    home.packages = lib.optionals pkgs.stdenv.isDarwin [
+    home.packages = lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
       pkgs.age-plugin-se
     ];
   };
