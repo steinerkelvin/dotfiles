@@ -24,6 +24,32 @@
 {
   flake.homeModules.graphical =
     { config, lib, pkgs, ... }:
+    let
+      # Discord mute/deafen tag on the overlay layer, above fullscreen games,
+      # shown only while a listed game (CS2) has focus.
+      # The watcher reads Discord's voice state from Equibop's tray icon; see
+      # _graphical/discord-voice-osd/discord-voice-state.sh.
+      discordVoiceState = pkgs.writeShellApplication {
+        name = "discord-voice-state";
+        runtimeInputs = [
+          pkgs.systemd # busctl
+          pkgs.dbus # dbus-monitor
+          pkgs.coreutils
+        ];
+        text = builtins.readFile ./_graphical/discord-voice-osd/discord-voice-state.sh;
+      };
+      niriFocus = pkgs.writeShellApplication {
+        name = "niri-focus";
+        runtimeInputs = [ pkgs.jq ]; # niri comes from the session
+        text = builtins.readFile ./_graphical/discord-voice-osd/niri-focus.sh;
+      };
+      discordVoiceOsd = pkgs.writeTextDir "shell.qml" (
+        builtins.replaceStrings
+          [ "@voiceState@" "@niriFocus@" ]
+          [ (lib.getExe discordVoiceState) (lib.getExe niriFocus) ]
+          (builtins.readFile ./_graphical/discord-voice-osd/shell.qml)
+      );
+    in
     {
       imports = [
         inputs.dms.homeModules.dank-material-shell
@@ -169,9 +195,11 @@
         # auto-sets DISPLAY for spawned clients. Merges with DMS's own
         # spawn-at-startup (enableSpawn) rather than replacing it.
         # niri-sidebar's daemon restacks the sidebar when one of its windows closes.
+        # The Discord voice pill is its own quickshell instance, apart from DMS.
         spawn-at-startup = [
           { command = [ "xwayland-satellite" ]; }
           { command = [ "niri-sidebar" "listen" ]; }
+          { command = [ (lib.getExe pkgs.quickshell) "-p" "${discordVoiceOsd}/shell.qml" ]; }
         ];
 
         # Mod = Caps Lock only. lv5:caps_switch makes Caps Lock the level-5
@@ -644,6 +672,7 @@
       home.packages = [
         pkgs.papirus-icon-theme
         pkgs.adw-gtk3
+        discordVoiceState
         (pkgs.writeShellApplication {
           name = "term-popup";
           text = builtins.replaceStrings
