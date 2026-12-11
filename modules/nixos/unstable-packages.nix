@@ -11,6 +11,8 @@
 #     25.11 predates the v1.0.1 multi-recipient fix + p256tag recipient scheme.
 #   - niri-sidebar: floating sidebar manager for niri (graphical homeModule);
 #     not in stable yet.
+#   - telegram-desktop: stable 7.2.9 segfaults in its web view's embedded
+#     Wayland compositor; 7.4.4 (qtwayland 6.12) does not (2026-12-11).
 { inputs, ... }:
 {
   flake.nixosModules.unstable-packages = {
@@ -22,6 +24,7 @@
           dgop
           age-plugin-tpm
           niri-sidebar
+          telegram-desktop
           ;
       })
     ];
