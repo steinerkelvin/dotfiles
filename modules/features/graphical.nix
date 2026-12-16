@@ -636,6 +636,12 @@
         enable = true;
         discord.enable = false;
         equibop.enable = true;
+        # nixcord links settings.json read-only, so plugins toggled in the
+        # Discord UI revert on restart: enable them here instead.
+        config.plugins.volumeBooster = {
+          enable = true;
+          multiplier = 1.5;
+        };
       };
 
       # Icon theme. Without a real theme installed and selected, Qt under the
