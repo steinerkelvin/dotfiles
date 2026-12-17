@@ -99,8 +99,9 @@
           includes.enable = false;
         };
 
-        # Bar widget for Claude's 5-hour and weekly limits; polls
-        # `k-ai-auth claude usage --json` (homeModules.k-ai-auth). Only the
+        # Bar widget for Claude's and Codex's 5-hour and weekly limits; polls
+        # `k-ai-auth {claude,codex} usage --json` (homeModules.k-ai-auth). The
+        # id stays claudeUsage so DMS keeps its bar placement. Only the
         # plugin files are declarative: placing it on the bar and the enabled
         # flag stay in DMS's own mutable settings.json / plugin_settings.json,
         # set once from the DMS settings UI.
