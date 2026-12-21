@@ -26,6 +26,10 @@ _: {
 
         ${builtins.readFile ./zsh-title.zsh}
 
+        ${builtins.readFile ./zsh-vi-mode.zsh}
+
+        ${builtins.readFile ./zsh-paste.zsh}
+
         # just completions
         if command -v just &>/dev/null; then
           source <(just --completions zsh)
