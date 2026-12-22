@@ -28,7 +28,6 @@ in
       ./_ai-skills/structural-search.nix
       ./_ai-skills/code-stats.nix
       ./_ai-skills/diagram-tools.nix
-      ./_ai-skills/pix-qr.nix
       ./_ai-skills/tailscale-serve.nix
       ./_ai-skills/wt.nix
     ];
