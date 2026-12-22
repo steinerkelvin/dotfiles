@@ -3,8 +3,6 @@ _: {
     home.packages = [
       pkgs.openssh
       pkgs.mosh
-      # Instant terminal sharing
-      pkgs.tmate
     ];
   };
 }
