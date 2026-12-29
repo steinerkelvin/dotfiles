@@ -26,7 +26,7 @@ _: {
 
         ${builtins.readFile ./zsh-title.zsh}
 
-        ${builtins.readFile ./zsh-vi-mode.zsh}
+        ${builtins.readFile ./zsh-line-editing.zsh}
 
         ${builtins.readFile ./zsh-paste.zsh}
 

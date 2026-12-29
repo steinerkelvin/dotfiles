@@ -43,13 +43,13 @@ if is-at-least 5.9 && zmodload zsh/pcre 2>/dev/null; then
   zle_highlight+=(paste:none)
 fi
 
-# 2. Undo word-wrap: Ctrl-X j in insert mode, gJ in vi normal mode. A wrapper
+# 2. Undo word-wrap: Ctrl-X j. A wrapper
 #    only breaks a line when the next word does not fit, so a break is taken
 #    as a wrap when the next line's first word would not have fit (width = the
 #    longest line), and joined with one space; other breaks are real and stay.
 #    Guesses wrong when nothing was wrapped and the longest line is not the
 #    last one, and it cannot tell a wrap from a newline inside a quoted
-#    string: read the result, and undo with `u` / Ctrl-_ if it is wrong.
+#    string: read the result, and undo with Ctrl-_ if it is wrong.
 #    Buffers with a heredoc are left alone, since joining would eat its body
 #    and terminator.
 : ${NLJOIN_MIN_WIDTH:=40}   # below this width, nothing is treated as wrapped
@@ -104,5 +104,3 @@ _nl_unwrap_widget() {
 }
 zle -N _nl_unwrap_widget
 bindkey -M emacs '^Xj' _nl_unwrap_widget
-bindkey -M viins '^Xj' _nl_unwrap_widget
-bindkey -M vicmd 'gJ' _nl_unwrap_widget
